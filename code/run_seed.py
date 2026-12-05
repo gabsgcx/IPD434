@@ -1,4 +1,4 @@
-"""Entrena y evalua todos los controladores para una semilla. Uso: python run_seed.py 0 1 2 ..."""
+"""Entrena y evalúa todos los controladores para una semilla. Uso: python run_seed.py 0 1 2 ..."""
 import sys, json, pickle, os, time
 import numpy as np
 from ddalib import *
