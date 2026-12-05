@@ -8,7 +8,7 @@ Este repositorio contiene el informe y el código reproducible de la auditoría 
 
 > F. A. Damastuti et al., *"Dynamic Level of Difficulties Using Q-Learning and Fuzzy Logic"*, IEEE Access, vol. 12, pp. 137775–137789, 2024.
 
-El documento del informe se encuentra disponible en [`Gabriela_Gonzalez_Informe.pdf`](Gabriela_Gonzalez_Informe.pdf).
+El documento del informe se encuentra disponible en [`paper/Gabriela_Gonzalez_Informe.pdf`](paper/Gabriela_Gonzalez_Informe.pdf).
 
 ---
 
@@ -69,15 +69,16 @@ python analysis.py          # tablas, tests de Wilcoxon, latencia y figuras
 python analysis.py
 ```
 
-Para regenerar las **figuras del paper en español**:
+Para regenerar las **figuras del informe en español**:
 
 ```bash
 cd code
-python make_figures_es.py   # escribe en ../paper/figures/
+python make_figures_es.py   # escribe en code/figures/
 ```
 
-> `analysis.py` genera las figuras con etiquetas en inglés en `code/figures/`;
-> `make_figures_es.py` genera las versiones en español que usa el paper.
+> `analysis.py` genera fig1–fig7 con etiquetas en inglés en `code/figures/`;
+> `make_figures_es.py` regenera fig1–fig4 con etiquetas en español en esa misma carpeta.
+> Las figuras que usa el informe ya están incluidas en `paper/figures/`.
 
 ---
 
