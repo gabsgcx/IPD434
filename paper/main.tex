@@ -1,0 +1,254 @@
+﻿\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath,amssymb,graphicx,booktabs,cite,url}
+\usepackage{placeins}
+\usepackage{dblfloatfix}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\arraystretch}{.92}
+\setlength{\textfloatsep}{5pt}\setlength{\floatsep}{4pt}\setlength{\intextsep}{4pt}
+\setlength{\abovedisplayskip}{4pt plus 1pt}\setlength{\belowdisplayskip}{4pt plus 1pt}
+\setlength{\abovedisplayshortskip}{2pt}\setlength{\belowdisplayshortskip}{2pt}
+\addto\captionsspanish{\renewcommand{\tablename}{Tabla}}
+\begin{document}
+
+\title{Auditoría y Extensión de un Sistema DDA Difuso-Reforzado mediante Fuzzy Q-Learning y Sistemas Difusos Genéticos}
+
+\author{\IEEEauthorblockN{Gabriela Ignacia González Cohen}
+\IEEEauthorblockA{\textit{Rol USM: 202004040-0}\\
+\textit{Ingeniería Civil Telemática}\\
+\textit{Universidad Técnica Federico Santa María}\\
+\textit{Valparaíso, Chile}\\
+\url{gabriela.gonzalezc@usm.cl}}}
+
+\maketitle
+
+\begin{abstract}
+Damastuti et al.\ \cite{base} proponen un sistema de \emph{ajuste dinámico de dificultad} (DDA)
+para un juego de gestión de pesca en realidad virtual (VR) que combina Q-learning con un
+controlador difuso Sugeno. Auditamos su diseño y encontramos que, en la base de reglas
+publicada, la salida de clima (dificultad) depende prácticamente solo de la habilidad estimada del
+jugador, por lo que la rama de Q-learning puede mover la salida como máximo $0.043$ de su
+rango mientras cuesta 20 acciones simuladas por decisión. Luego construimos un simulador
+abierto y totalmente especificado con jugadores sintéticos heterogéneos y comparamos el
+original reconstruido contra cuatro controladores que usan \emph{solo} lógica difusa,
+aprendizaje por refuerzo tabular y algoritmos genéticos:
+Q-learning con estado corregido, \emph{Fuzzy Q-learning} (FQL), un \emph{sistema difuso
+genético} (GFS) y un híbrido FQL + GA, bajo un presupuesto de entrenamiento igualado.
+Sobre 10 semillas independientes, el GFS mejora el proxy de engagement en $+20\%$ frente al
+original reconstruido ($p<0.01$, 10/10 semillas) y mantiene su ventaja en cuatro simuladores
+perturbados. Los resultados son basados en simulación y no reemplazan un estudio con
+jugadores humanos.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ajuste dinámico de dificultad, lógica difusa, Q-learning, algoritmos genéticos,
+sistemas difusos genéticos
+\end{IEEEkeywords}
+
+\section{Introducción}
+Los niveles de dificultad estáticos causan aburrimiento o frustración; el DDA adapta el
+desafío al jugador en línea \cite{hunicke}. El artículo base \cite{base} reporta sesiones
+35\% más largas y mayor satisfacción en un estudio con humanos con un híbrido de
+Q-learning + lógica difusa, pero omite las reglas económicas, las fórmulas de daño y
+las condiciones de parada del entorno, por lo que sus resultados no son reproducibles.
+A partir de esto, las contribuciones principales de este trabajo son: (i) una auditoría formal y computacional del controlador original, (ii) un entorno de simulación abierto y completamente especificado sobre distintos arquetipos de jugador, y (iii) la implementación y evaluación estadística de cuatro controladores propios basados en técnicas de \emph{soft computing}: Q-learning tabular, Fuzzy Q-learning, sistemas difusos genéticos y un esquema híbrido.
+
+\section{Auditoría del sistema base}
+El sistema base actualiza, cada hora de juego, una tabla Q sobre 20 acciones simuladas
+aleatorias sobre una copia del barco, y alimenta un valor ``Q-total'' y una estimación de
+habilidad a un controlador Sugeno de orden cero cuyas salidas \emph{singleton} son
+soleado$=0$, lluvia$=0.5$, lluvia intensa$=1$, seguido de suavizado temporal:
+\begin{equation}
+W_{new}=\tfrac{1}{2}\,W_{prev}+\tfrac{1}{2}\,W_{cur}.
+\label{eq:smooth}
+\end{equation}
+Encontramos cuatro problemas.
+
+\textbf{(1) Estado parcial.} La tabla Q se indexa \emph{sólo} por el clima actual, aunque la
+recompensa depende del dinero y de la salud del barco, por lo que contextos con resultados
+opuestos se sobrescriben entre sí (se viola la propiedad de Markov).
+
+\textbf{(2) Q es casi redundante.} En la Tab.~4 de \cite{base}, el clima de salida está
+determinado \emph{sólo} por la etiqueta de habilidad (baja$\to$soleado, media$\to$lluvia,
+alta$\to$lluvia intensa) para \emph{cada} etiqueta de Q. Reconstruyendo las funciones de
+pertenencia de la Fig.~4 del original, barrimos la malla completa (habilidad, Q): la salida
+difiere de un controlador basado sólo en habilidad en como máximo $0.043$ (media $0.006$)
+y está correlacionada $>0.999$ con él; la etiqueta Q cambia sólo la \emph{descripción}
+de dificultad, no el clima. Empíricamente, la réplica completa y la ablación basada sólo
+en habilidad son estadísticamente indistinguibles ($p=0.43$).
+
+\textbf{(3) Costo.} Las 20 acciones simuladas por decisión dominan el cómputo; el paper
+reporta $\approx$120~ms por llamada en Unreal Engine. En nuestra reimplementación en NumPy
+($N{=}1$), la réplica necesita $1.28$~ms por decisión frente a $0.03$~ms sólo para las
+reglas difusas (los valores absolutos no son comparables a Unreal).
+
+\textbf{(4) Inconsistencias formales.} La pertenencia analítica de la Ec.~(4) es triangular mientras la Fig.~4 del artículo original muestra trapecios, y la tabla Q se inicializa pseudoaleatoriamente sin especificar semilla. Además, la entrada de ``habilidad'' se infiere del desempeño bajo el clima pasado, creando un \emph{bucle circular} con la salida.
+
+\FloatBarrier
+\section{Método}
+\subsection{Simulador propuesto}
+Cada uno de $N$ jugadores maneja un barco por hasta $T{=}48$ horas in-game, definido por el estado $(m, h, L)$: dinero $m$, salud $h$, nivel $L\in\{0,1,\dots,5\}$ ($H_{\max}=100(1{+}0.2L)$). En cada hora el jugador repara su barco si $h/H_{max}<0.5$ (a un costo de $0.4$/HP), lo mejora si $m\ge 60(L{+}1)$, y finalmente sale a pescar. El controlador emite una dificultad objetivo $d_t\in[0,1]$ y el clima se actualiza como
+\begin{equation}
+w_t=0.5\,w_{t-1}+0.5\,d_t \qquad\text{(Ec.~6 de \cite{base}).}
+\label{eq:w}
+\end{equation}
+La probabilidad de éxito en un viaje está dada por la función sigmoide $\sigma(z)=(1+e^{-z})^{-1}$:
+\begin{equation}
+p_t=\sigma\!\big(\kappa\,(a_t-w_t)\big),\qquad \kappa=8,
+\label{eq:pt}
+\end{equation}
+donde la capacidad efectiva $a_t$ combina la habilidad $s_t$, el estado de recursos $\rho_t$ y ruido $\epsilon_t\sim\mathcal{N}(0,0.05^2)$:
+\begin{equation}
+a_t=s_t+0.25\,(\rho_t-0.5)+\epsilon_t,\quad
+\rho_t=0.6\,\tfrac{h}{H_{\max}}+0.4\min\!\big(1,\tfrac{m}{100}\big).
+\label{eq:at}
+\end{equation}
+El éxito otorga $8(1{+}w_t)(1{+}0.3L)$ de dinero y causa un daño de $3\%(0.5{+}w_t)$ de $H_{\max}$; el fracaso no otorga recompensa y daña $(10{+}30w_t)\%$ de $H_{\max}$. Si $h\le 0$, el barco se destruye (el dinero se reduce a la mitad y $L$ disminuye en $1$). La habilidad $s_t$ crece más rápido cuando el desafío está ligeramente por encima de ella:
+\begin{equation}
+\Delta s_t=\eta\,(1-s_t)\,\exp\!\Big[-\tfrac{(w_t-s_t-0.05)^2}{0.08}\Big].
+\label{eq:skill}
+\end{equation}
+Se muestrean cinco arquetipos de jugador según su habilidad (baja, media, alta, crecimiento rápido, meseta; reflejando la Tabla~5 de\cite{base}) con habilidad inicial aleatoria $s_0$, tasa de aprendizaje $\eta$ y una \emph{tasa de éxito preferida} latente $p^*\sim U(0.62,0.78)$.
+
+Para evaluar la experiencia del jugador sin encuestas humanas, proponemos una métrica de compromiso basada en la teoría de \emph{flow} \cite{flow}. El nivel horario de \emph{flow} se modela como
+\begin{equation}
+f_t=\exp\!\Big[-\tfrac{(p_t-p^*)^2}{2\cdot 0.2^2}\Big],
+\label{eq:flow}
+\end{equation}
+y el jugador abandona la sesión con una tasa de riesgo (\emph{hazard})
+\begin{equation}
+\lambda_t=0.02+0.15\,(1-f_t)^2+0.12\,\mathbb{I}_{\text{destruido}}.
+\label{eq:haz}
+\end{equation}
+El objetivo es el \emph{total de horas de flow} $\mathrm{TFH}=\sum_t f_t$, que premia tanto
+la duración de sesión como la calidad. Los controladores sólo observan variables registrables por el juego: promedios móviles exponenciales (EMA) de éxito reciente (rápida con factor $0.4$ y lenta con factor $0.12$), salud, dinero, nivel y clima previo; tanto $s_t$ como $p^*$ permanecen ocultos.
+
+\subsection{Controladores}
+Evaluamos siete controladores (más las políticas base estáticas y aleatoria):
+\begin{itemize}
+    \item \textbf{Réplica del artículo base:} Q-learning tabular sobre el clima (3 estados, 4 acciones, $\alpha{=}0.1$, $\gamma{=}0.9$, recompensas de la Fig.~3 de \cite{base}) con 20 iteraciones aleatorias por hora sobre una copia del barco, más el controlador Sugeno de 9 reglas de la Tabla~4 con funciones de pertenencia leídas de la Fig.~4.
+    \item \textbf{Difuso experto:} $5{\times}3$ reglas Sugeno de orden cero (entradas: clima previo $w_{t-1}$ y error de éxito $e=\overline{\text{éxito}}-0.7$, donde $\overline{\text{éxito}}$ promedia las EMA rápida y lenta), con consecuentes fijados por diseño.
+    \item \textbf{Q-learning (estado corregido):} 40 estados markovianos (4 niveles de clima $\times$ 5 de error $\times$ 2 de salud), 7 acciones discretas de dificultad y política $\epsilon$-greedy.
+    \item \textbf{Fuzzy Q-learning (FQL):} siguiendo el esquema de \cite{fql}, utiliza las mismas 15 reglas difusas, pero cada regla $i$ aprende el valor de elegir cada consecuente $a_i$ entre los 7 niveles mediante
+    \begin{equation}
+    \delta=r+\gamma V(s')-Q(s,a),\qquad q_{i,a_i} \leftarrow q_{i,a_i}+\alpha\,\delta\,\phi_i,
+    \label{eq:fql}
+    \end{equation}
+    donde $\phi_i$ es el grado de activación normalizado de la regla $i$.
+    \item \textbf{Sistema difuso genético (GFS):} un algoritmo genético (GA) de codificación real \cite{gfs} (23 genes: 8 centros de pertenencia y 15 consecuentes; torneo $k{=}3$, cruce BLX-0.3, mutación gaussiana adaptativa, elitismo 2; población 30, 20 generaciones; un individuo inicializado con el diseño experto) que maximiza el $\mathrm{TFH}$ medio sobre 160 jugadores de entrenamiento.
+    \item \textbf{Híbrido (FQL + GA):} FQL aprende inicialmente los consecuentes y luego el GA refina tanto las pertenencias como los consecuentes.
+    \item \textbf{Oráculo:} controlador miope de un paso con acceso privilegiado a la habilidad oculta $s_t$ y a $p^*$, incluido como cota de referencia y no como un óptimo realizable.
+\end{itemize}
+
+\section{Protocolo experimental}
+Ejecutamos 10 semillas independientes (el código fuente del simulador y de todos los controladores está disponible en \url{https://github.com/gabsgcx/IPD434}). En cada semilla se entrena cada controlador aprendible con su propio conjunto de entrenamiento y se evalúan todos los controladores sobre 300 jugadores de prueba (60 por arquetipo), empleando \emph{números aleatorios comunes} (\emph{common random numbers}) entre controladores. Reportamos media$\pm$desv.\ estándar sobre las semillas de: $\mathrm{TFH}$, horas de sesión, fracciones de frustración ($p_t<0.4$) y aburrimiento ($p_t>0.92$), barcos destruidos y ganancia de habilidad. Las diferencias frente a la réplica se evalúan mediante la prueba de \emph{Wilcoxon de rangos con signo pareado} sobre semillas ($n{=}10$, valor $p$ mínimo alcanzable $=0.002$) y el tamaño del efecto $d_z$ de Cohen.
+
+Para evaluar la robustez frente a desajustes del modelo, las políticas entrenadas en el simulador nominal se prueban sin reentrenamiento bajo cuatro perturbaciones del entorno: sensibilidad $\kappa\in\{5,12\}$, ruido de desempeño $\sigma_{\epsilon}{=}0.15$ y una población con preferencia desplazada en $+0.1$ en su tasa de éxito objetivo ($p^*+0.1$).
+
+Finalmente, como líneas base de comparación se incluyen tres políticas estáticas (soleado, lluvia y tormenta), una política de clima aleatorio, la réplica del artículo base y el controlador difuso experto.
+
+\begin{table*}[t]
+\centering
+\caption{Resultados en el simulador nominal, promediados sobre 10 semillas (se incluye la desviación estándar en $\mathrm{TFH}$). $\Delta\mathrm{TFH}$ y $p$ corresponden a la comparación frente a la réplica del artículo base (prueba de Wilcoxon pareada). En negrita: controladores propuestos.}
+\label{tab:main}
+\scriptsize
+\begin{tabular}{lcccccccc}
+\toprule
+Controlador & TFH & Horas & Frust. & Aburrido & Destruidos & Gan.\ hab. & $\Delta$TFH & $p$ \\
+\midrule
+Estático (soleado) & 6.5$\pm$0.2 & 14.0 & 0.00 & 0.86 & 0.00 & 0.030 & -49\% & <0.01 \\
+Estático (lluvia) & 11.5$\pm$0.7 & 17.5 & 0.21 & 0.22 & 0.13 & 0.109 & -10\% & <0.01 \\
+Estático (tormenta) & 0.9$\pm$0.0 & 6.2 & 0.80 & 0.03 & 0.72 & 0.020 & -93\% & <0.01 \\
+Aleatorio & 5.5$\pm$0.4 & 11.9 & 0.34 & 0.29 & 0.21 & 0.070 & -57\% & <0.01 \\
+\midrule
+Réplica del paper (Q+difusa) [1] & 12.7$\pm$0.6 & 18.3 & 0.20 & 0.15 & 0.12 & 0.124 & -- & -- \\
+Reglas del paper, sin Q & 12.7$\pm$0.6 & 18.3 & 0.20 & 0.15 & 0.12 & 0.124 & -1\% & 0.43 \\
+\midrule
+Difuso afinado a mano (experto) & 10.0$\pm$0.4 & 16.5 & 0.06 & 0.52 & 0.06 & 0.098 & -21\% & <0.01 \\
+Q-learning (estado corregido) & 11.2$\pm$1.8 & 17.5 & 0.14 & 0.28 & 0.02 & 0.112 & -12\% & 0.02 \\
+Fuzzy Q-learning (FQL) & 14.0$\pm$0.9 & 20.2 & 0.06 & 0.30 & 0.01 & 0.128 & +10\% & <0.01 \\
+\bfseries GA-difusa evolucionada (GFS) & \bfseries 15.3$\pm$0.6 & 21.0 & 0.07 & 0.26 & 0.02 & 0.135 & +20\% & <0.01 \\
+\bfseries Híbrido FQL + GA & \bfseries 15.1$\pm$0.6 & 20.9 & 0.06 & 0.26 & 0.02 & 0.134 & +18\% & <0.01 \\
+\midrule
+Oracle (privilegiado) & 25.9$\pm$0.9 & 28.6 & 0.00 & 0.02 & 0.05 & 0.186 & +103\% & <0.01 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig1_main.pdf}
+\caption{Izquierda: métrica de compromiso ($\mathrm{TFH}$) por controlador (media $\pm$ desv.\ est. en 10 semillas). Derecha: fracción de horas fuera de la zona de \emph{flow}; los controladores aprendidos reducen principalmente la frustración.}
+\label{fig:main}
+\end{figure*}
+
+\section{Resultados}
+La Tabla~\ref{tab:main} y la Fig.~\ref{fig:main} muestran que el GFS alcanza $15.3\ \mathrm{TFH}$ frente a $12.7$ de la réplica del artículo base ($+20\%$, $p<0.01$, 10/10 semillas, $d_z{=}3.8$), con sesiones más largas ($21.0$ vs.\ $18.3$~h), menos frustración ($0.07$ vs.\ $0.20$) y $\approx 5\times$ menos barcos destruidos. FQL supera a Q-learning con estado corregido en $2.8\ \mathrm{TFH}$ ($p<0.01$, 10/10) y a la réplica en $+10\%$, mientras que el GA aventaja a FQL en $1.3\ \mathrm{TFH}$ (10/10). El esquema híbrido es estadísticamente indistinguible del GFS solo ($p=0.23$), lo que indica que inicializar con RL y refinar con GA no aporta beneficio adicional bajo este presupuesto. Por su parte, el oráculo privilegiado alcanza $25.9\ \mathrm{TFH}$; el GFS retiene el $59\%$ de esa cota y la brecha restante proviene de variables ocultas no observables por el juego.
+
+Por otro lado, corregir la representación del estado en Q-learning tabular no resulta suficiente para superar a la réplica ($11.2$ vs.\ $12.7$, $p=0.02$) y genera la mayor dispersión entre semillas ($\pm 1.8$). Una tabla plana de 40 estados y 7 acciones es poco eficiente en muestras para este presupuesto, mientras que la estructura de reglas difusas de FQL generaliza entre estados vecinos.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig2_robust.pdf}
+\caption{Robustez frente a perturbaciones del simulador sin reentrenamiento (media $\pm$ desv.\ est. en 10 semillas).}
+\label{fig:rob}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{figures/fig3_learning.pdf}
+\caption{Curvas de aprendizaje bajo presupuesto igualado (media $\pm$ desv.\ est. en 10 semillas). Izquierda: Q-learning frente a FQL. Derecha: mejor individuo y media poblacional del GA; la línea punteada indica el desempeño del diseño experto en prueba.}
+\label{fig:learn}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig4_surfaces.pdf}
+\caption{Superficies de control $d(w_{t-1},e)$ obtenidas por el diseño experto, FQL y GFS (semilla 0). Izquierda: funciones de pertenencia evolucionadas para el error $e$.}
+\label{fig:surf}
+\end{figure*}
+
+En cuanto a la robustez, la Fig.~\ref{fig:rob} muestra que el GFS y el híbrido superan de forma consistente a la réplica en los cinco escenarios ($p=0.002$), mientras que FQL pierde significancia estadística para $\kappa{=}12$ ($p=0.11$). Sin embargo, cuando los jugadores prefieren tasas de éxito más altas ($p^*+0.1$), la política estática soleada ($16.4$) compite de cerca con el GFS ($17.9$), evidenciando que un controlador aprendido no siempre justifica su complejidad si la preferencia latente se desplaza y permanece oculta.
+
+Respecto a la dinámica de entrenamiento, la Fig.~\ref{fig:learn} muestra que FQL aprende más rápido y con mayor estabilidad que la tabla plana de Q-learning, mientras que el GA estabiliza su desempeño dentro de las 20 generaciones sin mostrar signos de sobreajuste al conjunto de entrenamiento.
+
+Al analizar las políticas resultantes, la Fig.~\ref{fig:surf} evidencia que el diseño experto (que incrementa la dificultad a partir del clima previo) resulta demasiado pasivo y mantiene el $52\%$ de las horas en aburrimiento. En cambio, FQL y GFS reducen la dificultad cuando el éxito cae y la elevan sólo cuando el jugador gana de forma sostenida. En las funciones de pertenencia evolucionadas, el conjunto ``demasiado difícil'' colapsó en un escalón en $e\approx -0.33$, confirmando que el GA optimiza el rendimiento por encima de la interpretabilidad lingüística.
+
+Finalmente, al desagregar el desempeño por arquetipo, la réplica del artículo base colapsa en jugadores de habilidad baja ($3.0\ \mathrm{TFH}$) debido a un bucle de retroalimentación al inferir la habilidad desde el éxito pasado (clima soleado $\to$ victorias fáciles $\to$ estimación de habilidad alta $\to$ tormenta $\to$ fracasos); en contraste, GFS y FQL alcanzan $12.4$ y $13.6\ \mathrm{TFH}$. Para jugadores de habilidad alta, todos los controladores aprendidos quedan lejos del oráculo (GFS $9.7$ vs.\ $24.0\ \mathrm{TFH}$), lo que indica que la habilidad elevada es difícil de distinguir únicamente a partir de tasas de éxito.
+
+\section{Discusión y limitaciones}
+En primer lugar, todos los resultados provienen de jugadores sintéticos cuyo comportamiento (curva de éxito, \emph{flow} y \emph{hazard}) constituye una hipótesis de modelado; por tanto, evalúan el desempeño algorítmico y no el disfrute real, de modo que las cifras de $35\%$ y $28\%$ reportadas en \cite{base} no se confirman ni se refutan. Las constantes de \emph{hazard} se recalibraron una sola vez antes de comparar controladores —debido a que los valores iniciales producían sesiones de apenas 5 horas— y ningún parámetro se ajustó posteriormente. Asimismo, tanto los jugadores de entrenamiento como los de evaluación provienen del mismo generador; aunque las pruebas de robustez mitigan parcialmente este acoplamiento, no cubren arquetipos conductuales completamente nuevos.
+
+En segundo lugar, respecto a los modelos comparados, el cálculo de $Q_{\text{total}}$, la entrada de habilidad y la dinámica de simulación del barco corresponden a nuestra reconstrucción del sistema original. De igual forma, el controlador difuso experto empleado como referencia es intencionalmente sencillo, por lo que un diseño manual más elaborado reduciría la brecha obtenida frente al GA.
+
+Finalmente, en términos prácticos, las reglas evolucionadas por el GA alcanzan un alto rendimiento pero sus funciones de pertenencia pierden legibilidad lingüística, mientras que los tiempos de ejecución medidos en Python representan únicamente un indicador relativo de latencia.
+
+\section{Conclusiones}
+La auditoría muestra que la rama de Q-learning del sistema base ejerce una influencia prácticamente nula sobre la salida de clima en su base de reglas publicada. En nuestro simulador reproducible, un sistema difuso genético (GFS) incrementa la métrica de compromiso ($\mathrm{TFH}$) en $+20\%$ frente a la réplica del artículo base, FQL supera ampliamente a Q-learning tabular con estado corregido, y el esquema híbrido no aporta mejoras significativas sobre el GFS por sí solo.
+
+Como trabajo futuro se plantea validar estos controladores mediante estudios con jugadores humanos, incorporar modelos conductuales más ricos, explorar optimización evolutiva multiobjetivo (compromiso, ganancia de habilidad y equidad) y emplear conjuntos difusos tipo-2 de intervalo para representar explícitamente la incertidumbre sobre el estado del jugador.
+
+\begin{thebibliography}{9}
+\bibitem{base} F. A. Damastuti \emph{et al.}, ``Dynamic level of difficulties using Q-learning
+and fuzzy logic,'' \emph{IEEE Access}, vol. 12, pp. 137775--137789, 2024.
+\bibitem{hunicke} R. Hunicke, ``The case for dynamic difficulty adjustment in games,'' in
+\emph{Proc. ACM ACE}, 2005, pp. 429--433.
+\bibitem{flow} M. Csikszentmihalyi, \emph{Flow: The Psychology of Optimal Experience}.
+Harper \& Row, 1990.
+\bibitem{fql} P. Y. Glorennec and L. Jouffe, ``Fuzzy Q-learning,'' in \emph{Proc. IEEE
+FUZZ-IEEE}, 1997, pp. 659--662.
+\bibitem{gfs} O. Cordón, F. Herrera, F. Hoffmann and L. Magdalena, \emph{Genetic Fuzzy
+Systems}. World Scientific, 2001.
+\end{thebibliography}
+
+\end{document}
+
+
+
+
+
+
+
