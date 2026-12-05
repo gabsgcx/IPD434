@@ -54,7 +54,5 @@ def run(k):
     print(f'seed {k} listo en {time.time()-t0:.0f}s; GFS nominal TFH={res["nominal"]["GA-evolved fuzzy"]["tfh"]:.2f}', flush=True)
 
 if __name__ == '__main__':
-    t0 = time.time()
     for k in map(int, sys.argv[1:]):
-        if time.time() - t0 > 200: print('stop por tiempo'); break
         run(k)
