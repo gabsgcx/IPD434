@@ -163,4 +163,4 @@ plt.colorbar(cs, ax=ax[3], label='dificultad objetivo d', fraction=.08)
 plt.tight_layout()
 save(fig, 'fig4_surfaces')
 
-print('OK figuras en', OUT)
+print('OK figuras en', os.path.abspath('figures'))
